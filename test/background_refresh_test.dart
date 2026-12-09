@@ -166,6 +166,23 @@ void main() {
       expect(record.awaiting?.hint, _morning);
     });
 
+    test('has it, asked to run only through before then', () async {
+      // Kept to a time (yesterday, say), it won't run on past the routine.
+      final record = await refreshCaches(
+        hints: hints,
+        proposals: InMemoryProposalRepository(
+          _proposal(
+            through: DateTime(2026, 10, 7),
+            requestedThrough: DateTime(2026, 10, 7),
+          ),
+        ),
+        expects: morning,
+        clock: () => at,
+      );
+
+      expect(record.awaiting, isNull);
+    });
+
     test('has it, confirmed since', () async {
       final record = await refreshCaches(
         hints: hints,
@@ -839,15 +856,19 @@ class _ToolsClient extends McpClient {
   }
 }
 
-Proposal _proposal({required DateTime through, DateTime? claudeThrough}) =>
-    Proposal(
-      id: 'abc123def456',
-      revision: 2,
-      state: ProposalState.awaitingReview,
-      windowStart: DateTime(2026, 10, 6, 20),
-      through: through,
-      claudeThrough: claudeThrough,
-    );
+Proposal _proposal({
+  required DateTime through,
+  DateTime? claudeThrough,
+  DateTime? requestedThrough,
+}) => Proposal(
+  id: 'abc123def456',
+  revision: 2,
+  state: ProposalState.awaitingReview,
+  windowStart: DateTime(2026, 10, 6, 20),
+  through: through,
+  claudeThrough: claudeThrough,
+  requestedThrough: requestedThrough,
+);
 
 /// A server with a proposal [open], or none.
 class _ProposalClient extends McpClient {

@@ -294,6 +294,8 @@ Future<RefreshRecord> refreshCaches({
     _ when !proposalFetched => false,
     (:final at, hint: _) =>
       ((proposal?.claudeThrough ?? proposal?.through)?.isAfter(at) ?? false) ||
+          // Asked to run only so far, it won't run on past then.
+          (proposal?.kept ?? false) ||
           (status?.lastCompaction?.isAfter(at) ?? false),
   };
   return RefreshRecord(

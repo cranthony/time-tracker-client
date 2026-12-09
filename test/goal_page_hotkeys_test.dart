@@ -36,7 +36,8 @@ void main() {
     'title': title,
     'parent_id': parent,
     'status': 'active',
-    'deadline': '2026-12-01',
+    // Far ahead: deactivating until a time checks it by the real clock.
+    'deadline': '2099-12-01',
     'history': [
       {'status': 'active', 'at': '2026-10-01T09:00:00'},
     ],

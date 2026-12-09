@@ -1145,6 +1145,23 @@ void main() {
       expect(Proposal.fromJson(proposalJson()).extended, isFalse);
     });
 
+    test('says when it was asked to run only so far, and keeps to the '
+        'time it is extended to', () {
+      final p = Proposal.fromJson({
+        ...proposalJson(),
+        'through': iso(11),
+        'requested_through': iso(11),
+      });
+      expect(p.kept, isTrue);
+      expect(p.requestedThrough!.isAtSameMomentAs(at(11)), isTrue);
+      final extended = p.copyWith(through: at(12));
+      expect(extended.requestedThrough!.isAtSameMomentAs(at(12)), isTrue);
+      // One that runs to now asks for no time, extended or not.
+      final toNow = Proposal.fromJson(proposalJson());
+      expect(toNow.kept, isFalse);
+      expect(toNow.copyWith(through: at(12)).kept, isFalse);
+    });
+
     test(
       "an edit's through is sent, kept while it waits, and shown at once",
       () {
@@ -1703,6 +1720,23 @@ void main() {
       expect(proposals.amends.single.toJson().keys, ['through']);
       expect(find.byType(WindowCursorView), findsNothing);
       expect(find.text('extended by you'), findsOneWidget);
+    });
+
+    testWidgets('asked to run only so far, its through tab says so', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        json: {
+          ...proposalJson(),
+          'through': iso(11),
+          'requested_through': iso(11),
+        },
+      );
+      final timeline = tester.widget<DayTimeline>(find.byType(DayTimeline));
+      expect(timeline.review!.kept, isTrue);
+      expect(find.text('only through 11:00 AM'), findsOneWidget);
+      expect(find.text('through 11:00 AM'), findsNothing);
     });
 
     Future<void> tap(WidgetTester tester, Finder finder) async {
