@@ -6,6 +6,15 @@ app, following [semantic versioning](https://semver.org): patch for fixes,
 minor for new features, major for changes that break something you rely
 on. Add the new version's section here at the same time; CI checks both.
 
+## 7.291.1
+
+- Up and Down in a text field -- a note's, in the quick add sheets and
+  every other dialog -- move the cursor a line as it's drawn, a long
+  paragraph's wrapped lines each one, in a browser as on Windows and
+  Android. In a browser Up no longer jumps to the start of a paragraph
+  (or Down to its end). Shift with them selects the same way. On the
+  first line Up still goes to the start, and on the last Down to the end.
+
 ## 7.291.0
 
 - A proposal Claude was asked to make only so far -- through yesterday,
