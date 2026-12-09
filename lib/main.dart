@@ -61,6 +61,7 @@ import 'widgets/focus_keeper.dart';
 import 'widgets/hotkeys.dart';
 import 'widgets/sheet_warnings_banner.dart';
 import 'widgets/sign_in_off_banner.dart';
+import 'widgets/visible_line_arrows.dart';
 
 /// The Time Tracker MCP server's endpoint, passed at build time, e.g.
 ///   flutter run --dart-define=MCP_URL=https://your-service.onrender.com/mcp
@@ -889,6 +890,8 @@ class _TimeTrackerAppState extends State<TimeTrackerApp> {
         scoped = SignInOffBanner(child: scoped);
         // The cursor back in its text field, once the app's in front again.
         scoped = FocusKeeper(child: scoped);
+        // Up and Down in a text field: a line as drawn, in a browser too.
+        scoped = VisibleLineArrows(child: scoped);
         return HotkeyScope(hotkeys: _hotkeys, child: scoped);
       },
       home: HomeScreen(
