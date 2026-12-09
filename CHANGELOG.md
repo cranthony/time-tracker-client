@@ -6,6 +6,16 @@ app, following [semantic versioning](https://semver.org): patch for fixes,
 minor for new features, major for changes that break something you rely
 on. Add the new version's section here at the same time; CI checks both.
 
+## 7.291.0
+
+- A proposal Claude was asked to make only so far -- through yesterday,
+  say, compacted the next morning -- says so: its band's foot reads
+  "only through" its time. Claude's later revisions keep to that time
+  rather than running on to now; extending it in the app moves it.
+- While one is open, the app no longer waits for the next scheduled
+  routine's proposal to run past its time: it won't, until it's
+  extended or confirmed.
+
 ## 7.290.0
 
 - In a browser (and on Windows), the app no longer checks the server

@@ -497,6 +497,7 @@ class Proposal {
     required this.windowStart,
     required this.through,
     this.claudeThrough,
+    this.requestedThrough,
     this.sentLayerEnd,
     this.events,
     this.lastPlanned = false,
@@ -539,6 +540,16 @@ class Proposal {
   /// user extended it. Null from a server that doesn't say -- or as
   /// [through].
   final DateTime? claudeThrough;
+
+  /// The time it was asked to run to, when not now -- through yesterday,
+  /// say: Claude's revisions keep to it rather than running on to now,
+  /// until it's extended. Null for one that runs to now, or from a server
+  /// that doesn't say.
+  final DateTime? requestedThrough;
+
+  /// Whether it was asked to run only so far: it isn't going to run on
+  /// to now by itself.
+  bool get kept => requestedThrough != null;
 
   /// Whether the user extended it past where Claude's revision ran to.
   bool get extended => claudeThrough?.isBefore(through) ?? false;
@@ -757,6 +768,10 @@ class Proposal {
       final String t => DateTime.parse(t),
       _ => null,
     },
+    requestedThrough: switch (json['requested_through']) {
+      final String t => DateTime.tryParse(t),
+      _ => null,
+    },
     sentLayerEnd: switch (json['layer_end']) {
       final String t => DateTime.tryParse(t),
       _ => null,
@@ -853,6 +868,11 @@ class Proposal {
     through: through ?? this.through,
     // Claude's end, kept where the user extends it.
     claudeThrough: claudeThrough ?? this.through,
+    // Kept to a time, it keeps to the one it's extended to.
+    requestedThrough: switch (requestedThrough) {
+      final _? => through ?? this.through,
+      null => null,
+    },
     sentLayerEnd: sentLayerEnd,
     events: events ?? this.events,
     lastPlanned: lastPlanned ?? this.lastPlanned,

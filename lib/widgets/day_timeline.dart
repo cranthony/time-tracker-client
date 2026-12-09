@@ -705,12 +705,15 @@ class DayTimeline extends StatelessWidget {
   /// What a compaction proposal says happened, to confirm: from its
   /// window's start to its `through` -- its layer over the calendar
   /// running on to [layerEnd] where that's later, the tail of the event
-  /// going on at `through`, with a line across at `through`.
+  /// going on at `through`, with a line across at `through`. [kept]: it
+  /// was asked to run only so far (through yesterday, say), so its
+  /// `through` says so.
   final ({
     DateTime from,
     DateTime through,
     DateTime? claudeThrough,
     DateTime? layerEnd,
+    bool kept,
   })?
   review;
 
@@ -930,6 +933,7 @@ class DayTimeline extends StatelessWidget {
         through: review.through,
         claudeThrough: review.claudeThrough,
         layerEnd: review.layerEnd,
+        kept: review.kept,
         onTapThrough: onTapThrough,
         y: y,
       ),
@@ -1329,6 +1333,7 @@ List<Widget> _googleMarks(
   required DateTime through,
   DateTime? claudeThrough,
   DateTime? layerEnd,
+  bool kept = false,
   VoidCallback? onTapThrough,
   required double Function(DateTime) y,
 }) {
@@ -1356,6 +1361,11 @@ List<Widget> _googleMarks(
   final runsOn = end.isAfter(through);
   final time = MaterialLocalizations.of(context)
       .formatTimeOfDay(TimeOfDay.fromDateTime(through.toLocal()));
+  // Asked to run only so far, it says so: it won't run on to now.
+  final throughText = kept ? 'only through $time' : 'through $time';
+  final throughLabel = kept
+      ? 'What happened, to confirm, only through $time, as asked'
+      : 'What happened, to confirm, through $time';
   // A tab on the band's edge: above it at the top, below it at the foot.
   Widget tab(String text, String label, {required bool below}) => IgnorePointer(
     child: Semantics(
@@ -1513,9 +1523,7 @@ List<Widget> _googleMarks(
                 onTap: onTap,
                 child: Semantics(
                   button: true,
-                  label:
-                      'What happened, to confirm, through $time. Tap to '
-                      'extend it',
+                  label: '$throughLabel. Tap to extend it',
                   child: ExcludeSemantics(
                     child: Container(
                       height: _tabHeight,
@@ -1530,7 +1538,7 @@ List<Widget> _googleMarks(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            'through $time',
+                            throughText,
                             style: TextStyle(
                               fontSize: _bandFontSize,
                               fontWeight: FontWeight.w600,
@@ -1546,11 +1554,7 @@ List<Widget> _googleMarks(
                 ),
               ),
             ),
-            null => tab(
-              'through $time',
-              'What happened, to confirm, through $time',
-              below: true,
-            ),
+            null => tab(throughText, throughLabel, below: true),
           },
         ),
     ],

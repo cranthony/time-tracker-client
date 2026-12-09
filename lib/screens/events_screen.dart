@@ -7863,6 +7863,7 @@ class _EventsScreenState extends State<EventsScreen> {
                         claudeThrough:
                             proposal.claudeThrough ?? proposal.through,
                         layerEnd: proposal.layerEnd,
+                        kept: proposal.kept,
                       ),
                 onTapThrough: _canExtend ? _startExtending : null,
                 marks: _marks,
