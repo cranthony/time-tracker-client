@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/response_cache.dart';
 import 'legacy_writes.dart';
 import 'pending_event_write.dart';
 import 'pending_write.dart';
@@ -41,12 +42,19 @@ abstract class OutboxStore<T> {
 /// localStorage on the web. The async API doesn't cache, so the app and its
 /// Android background task (which may run in another isolate) always see
 /// each other's latest writes.
+///
+/// Storage is limited -- localStorage to about 5 MB a site, shared by all
+/// the app keeps there -- so if it's full, [save] makes room by forgetting
+/// what [makeRoom] says (by default the server's last answers, which can be
+/// fetched again) and tries once more: a change waiting to be saved counts
+/// for more than a copy.
 class PrefsOutboxStore<T> extends OutboxStore<T> {
   PrefsOutboxStore({
     required this.key,
     required this._fromJson,
     required this._toJson,
     SharedPreferencesAsync? prefs,
+    this._makeRoom,
   }) : _prefs = prefs ?? SharedPreferencesAsync();
 
   /// Where the [WriteQueue]'s writes waiting to be saved are kept.
@@ -76,6 +84,7 @@ class PrefsOutboxStore<T> extends OutboxStore<T> {
   final T Function(Map<String, dynamic> json) _fromJson;
   final Map<String, dynamic> Function(T item) _toJson;
   final SharedPreferencesAsync _prefs;
+  final Future<void> Function()? _makeRoom;
 
   @override
   Future<List<T>> load() async {
@@ -87,10 +96,23 @@ class PrefsOutboxStore<T> extends OutboxStore<T> {
   }
 
   @override
-  Future<void> save(List<T> items) => items.isEmpty
-      ? _prefs.remove(key)
-      : _prefs.setString(key, jsonEncode(items.map(_toJson).toList()));
+  Future<void> save(List<T> items) async {
+    if (items.isEmpty) return _prefs.remove(key);
+    final json = jsonEncode(items.map(_toJson).toList());
+    try {
+      await _prefs.setString(key, json);
+    } catch (e) {
+      if (!isStorageFull(e)) rethrow;
+      await (_makeRoom ?? PrefsResponseCache(prefs: _prefs).clear)();
+      await _prefs.setString(key, json);
+    }
+  }
 }
+
+/// Whether [error] says storage is full: a browser's QuotaExceededError,
+/// whose name or message says "quota" in each of them.
+bool isStorageFull(Object error) =>
+    error.toString().toLowerCase().contains('quota');
 
 /// Keeps them in memory: for the offline demo, and tests -- where two
 /// outboxes may share one, as the app's and its background task's share

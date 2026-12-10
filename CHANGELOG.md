@@ -6,6 +6,14 @@ app, following [semantic versioning](https://semver.org): patch for fixes,
 minor for new features, major for changes that break something you rely
 on. Add the new version's section here at the same time; CI checks both.
 
+## 7.291.2
+
+- When the browser's storage is full, a change -- deleting an event, say
+  -- is still saved: the copies of the server's last answers kept there
+  for showing pages straight away are forgotten to make room, and fetched
+  again as each page is next opened. Before, "Couldn't save" said the
+  quota was exceeded, and trying again failed the same way.
+
 ## 7.291.1
 
 - Up and Down in a text field -- a note's, in the quick add sheets and
