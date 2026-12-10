@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/goal.dart';
+import '../models/purposes.dart';
 import '../services/goals_repository.dart';
 import '../services/plan_memory.dart';
 import '../widgets/goal_backlog.dart';
@@ -10,6 +11,8 @@ import '../widgets/goal_tile.dart';
 import '../widgets/hotkeys.dart';
 import '../widgets/plan_pane.dart';
 import '../widgets/plan_summaries.dart';
+import '../widgets/purpose_tree.dart';
+import 'habit_pages.dart';
 import 'goal_screen.dart';
 
 /// The Plan page's Goals pane -- what the user aims for. First, every
@@ -26,7 +29,10 @@ import 'goal_screen.dart';
 /// above it, whatever their status. "+" adds a top-level goal, on its
 /// full page; the round
 /// "+" in the corner, given [onQuickAdd], the quick New goal sheet the
-/// home screen widget opens. Above it all, with a
+/// home screen widget opens. The purposes button shows instead the
+/// ongoing goals -- the whys that never end -- as a tree, each with what
+/// serves it and how it's going, then what serves none yet
+/// ([PurposeTree]); the queues leave ongoing goals out. Above it all, with a
 /// [summary] to measure, the time in its window by top-level goal. It
 /// shows what [memory] has, while it loads afresh.
 class GoalsPane extends StatefulWidget {
@@ -58,6 +64,12 @@ class GoalsPaneState extends State<GoalsPane> {
   /// Whether the goals are shown by status, as a tree, in place of the
   /// queues.
   var _byStatus = false;
+
+  /// Whether the purposes are shown, in place of either.
+  var _purposes = false;
+
+  /// How far back the purposes count goals done and missed.
+  static const purposeWindow = Duration(days: 90);
 
   /// Whether they've been asked for, this visit, and couldn't be had.
   bool _failed = false;
@@ -132,13 +144,21 @@ class GoalsPaneState extends State<GoalsPane> {
             ),
       actions: [
         IconButton(
-          tooltip: _byStatus ? 'Show the queues' : 'Show the goal tree',
-          icon: Icon(
-            _byStatus ? Icons.low_priority : Icons.account_tree_outlined,
-          ),
-          onPressed: () => setState(() => _byStatus = !_byStatus),
+          tooltip: _purposes ? 'Show the goals' : 'Show the purposes',
+          isSelected: _purposes,
+          icon: const Icon(Icons.hub_outlined),
+          selectedIcon: const Icon(Icons.hub),
+          onPressed: () => setState(() => _purposes = !_purposes),
         ),
-        if (_byStatus)
+        if (!_purposes)
+          IconButton(
+            tooltip: _byStatus ? 'Show the queues' : 'Show the goal tree',
+            icon: Icon(
+              _byStatus ? Icons.low_priority : Icons.account_tree_outlined,
+            ),
+            onPressed: () => setState(() => _byStatus = !_byStatus),
+          ),
+        if (_byStatus && !_purposes)
           GoalStatusFilter(
             statuses: _statuses,
             onChanged: (picked) => setState(() => _statuses = picked),
@@ -171,8 +191,34 @@ class GoalsPaneState extends State<GoalsPane> {
                 ),
               ],
             ),
+            _ when _purposes => PurposeTree(
+              purposes: purposeTree(
+                goals!,
+                habits: widget.memory.habits ?? const [],
+                traits: widget.memory.traits ?? const [],
+                spent: spent,
+                since: DateTime.now().subtract(purposeWindow),
+              ),
+              unfiled: unfiled(
+                goals,
+                habits: widget.memory.habits ?? const [],
+                traits: widget.memory.traits ?? const [],
+              ),
+              padding: widget.onQuickAdd == null
+                  ? null
+                  : const EdgeInsets.only(bottom: 88),
+              onGoal: _open,
+              onHabit: switch (HabitPages.of(context, widget.memory)) {
+                final pages? => (habit) => pages.open(context, habit),
+                null => null,
+              },
+            ),
             _ when !_byStatus => GoalBacklog(
-              goals: goals!,
+              // The whys that never end aren't queued.
+              goals: [
+                for (final g in goals!)
+                  if (!g.ongoing) g,
+              ],
               allOpen: true,
               matches: _query.trim().isEmpty ? null : matches,
               noMatches: NoMatches(query: _query),

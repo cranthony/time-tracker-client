@@ -6,6 +6,15 @@ app, following [semantic versioning](https://semver.org): patch for fixes,
 minor for new features, major for changes that break something you rely
 on. Add the new version's section here at the same time; CI checks both.
 
+## 7.294.0
+
+- The Goals tab's purposes button shows your purposes: the ongoing goals
+  as a tree, each with how many goals, habits and traits serve it, the
+  time spent toward it, and its goals done and missed in the last 90
+  days. Opened, a purpose lists those goals, habits and traits; one
+  nothing serves yet says so. Under them, Unfiled lists what serves no
+  purpose yet. The queues leave ongoing goals out.
+
 ## 7.293.0
 
 - A goal can be ongoing: a why that never ends, like "Serve others". It
