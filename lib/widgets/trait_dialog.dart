@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'hotkeys.dart';
+import '../models/goal.dart';
 import '../models/scoring.dart';
 import '../models/trait.dart';
 import '../models/trait_scores.dart' show partKeys;
@@ -8,9 +9,11 @@ import 'edit_page.dart';
 import 'error_sheet.dart';
 import 'parts_editor.dart';
 import 'scoring_editor.dart';
+import 'serves_field.dart';
 
 /// Creates a trait (with no [trait]) or edits one, on a page of its own
-/// ([EditPage]) -- its name, definition, status, techniques, facts,
+/// ([EditPage]) -- its name, definition, status, the goals it serves
+/// (picked from [goals]: why the user wants to be so), techniques, facts,
 /// parts and how they combine -- checking it as the server does ([traitProblem]),
 /// then saving it with [save], which gets it whole. Returns what [save]
 /// returned, or null if it was called off. [actions] names the actions
@@ -22,9 +25,16 @@ Future<Trait?> showTraitEditor(
   required Future<Trait> Function(Trait trait) save,
   Map<String, String> actions = const {},
   PartsPreview? preview,
+  List<Goal> goals = const [],
 }) => showEditPage<Trait>(
   context,
-  _TraitEditor(trait: trait, save: save, actions: actions, preview: preview),
+  _TraitEditor(
+    trait: trait,
+    save: save,
+    actions: actions,
+    preview: preview,
+    goals: goals,
+  ),
 );
 
 class _TraitEditor extends StatefulWidget {
@@ -33,9 +43,11 @@ class _TraitEditor extends StatefulWidget {
     required this.save,
     required this.actions,
     required this.preview,
+    required this.goals,
   });
 
   final Trait? trait;
+  final List<Goal> goals;
   final Future<Trait> Function(Trait trait) save;
   final Map<String, String> actions;
   final PartsPreview? preview;
@@ -50,6 +62,10 @@ class _TraitEditorState extends State<_TraitEditor> {
     text: widget.trait?.definition,
   );
   late String _status = widget.trait?.status ?? 'active';
+
+  /// The goal it serves, and the others it also serves.
+  late String? _serves = widget.trait?.serves;
+  late List<String> _alsoServes = [...?widget.trait?.alsoServes];
 
   /// Its techniques, a field each, in order; blank ones aren't saved.
   late final List<TextEditingController> _techniques = [
@@ -112,6 +128,9 @@ class _TraitEditorState extends State<_TraitEditor> {
     parts: _parts,
     scoring: _kept,
     facts: _facts,
+    icon: widget.trait?.icon,
+    serves: _serves,
+    alsoServes: _alsoServes,
   );
 
   void _addTechnique() =>
@@ -250,6 +269,23 @@ class _TraitEditorState extends State<_TraitEditor> {
             'archived' => 'Retired: not rated. Its history is kept.',
             _ => 'Rated for everyone, Self included.',
           }, style: theme.textTheme.bodySmall),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 16, bottom: 4),
+          child: Text('Why', style: theme.textTheme.titleSmall),
+        ),
+        Text(
+          'The goal it serves: why you want to be so.',
+          style: theme.textTheme.bodySmall,
+        ),
+        ServesField(
+          goals: widget.goals,
+          serves: _serves,
+          alsoServes: _alsoServes,
+          onChanged: (serves, also) => setState(() {
+            _serves = serves;
+            _alsoServes = also;
+          }),
         ),
         Padding(
           padding: const EdgeInsets.only(top: 16, bottom: 4),

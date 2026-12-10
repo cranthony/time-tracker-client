@@ -148,6 +148,7 @@ class HabitPages {
       foundationChoices: foundationChoices(_graph, id: habit?.subject),
       foundationNames: _names,
       scoreParts: memory.scoreDraftParts,
+      goals: memory.goals ?? const [],
       save: (fields) => habit == null
           ? repository.createHabit(
               Habit.fromJson({'id': '', 'action_id': '', ...fields}),

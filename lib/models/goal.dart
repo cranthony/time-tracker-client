@@ -12,8 +12,10 @@ export 'text_format.dart';
 /// `ListedGoal`: an outcome they mean to reach and can mark done --
 /// shipping the Goals pane, say. (Something with no "done", like working
 /// 40 hours a week, is a habit.) A goal can sit under another, to any
-/// depth: a sub-goal is a piece of reaching its parent. Events are
-/// tagged with goals ([Event.goals]) apart from their actions.
+/// depth: a parent is the why of its sub-goals, and a sub-goal a how of
+/// its parent, a piece of reaching it. An [ongoing] goal is a why that
+/// never ends ("Serve others"): no deadline, never done or missed. Events
+/// are tagged with goals ([Event.goals]) apart from their actions.
 class Goal {
   const Goal({
     required this.id,
@@ -41,6 +43,8 @@ class Goal {
     this.forWhom = const [],
     this.path = const [],
     this.habitId,
+    this.ongoing = false,
+    this.alsoServes = const [],
     this.version,
   });
 
@@ -153,6 +157,15 @@ class Goal {
   /// (`<habit id>_2026-11-01`). Not sent back.
   final String? habitId;
 
+  /// Whether it's ongoing: a why that's never finished -- no deadline,
+  /// never done or missed, only set aside (inactive) or retired
+  /// (obsolete). Its parent, if any, is ongoing too.
+  final bool ongoing;
+
+  /// The other goals it also serves, besides its parent, by id: each
+  /// another reason it's done.
+  final List<String> alsoServes;
+
   final int? version;
 
   bool get active => status == 'active';
@@ -226,6 +239,8 @@ class Goal {
     forWhom: Named.listFromJson(json['for_ids']),
     path: [for (final p in json['path'] as List? ?? const []) '$p'],
     habitId: _text(json['habit_id']),
+    ongoing: json['ongoing'] == true,
+    alsoServes: _ids(json['also_serves']),
     version: (json['version'] as num?)?.toInt(),
   );
 
@@ -257,6 +272,10 @@ class Goal {
     // still saves the rest.
     if (withWhom.isNotEmpty) 'with_ids': namedToJson(withWhom),
     if (forWhom.isNotEmpty) 'for_ids': namedToJson(forWhom),
+    // Only when set: a server from before ongoing goals still saves the
+    // rest.
+    if (ongoing) 'ongoing': true,
+    if (alsoServes.isNotEmpty) 'also_serves': alsoServes,
     // Kept through an edit made here; never sent (see goalWire).
     'habit_id': ?habitId,
     'version': ?version,
@@ -266,6 +285,11 @@ class Goal {
     final String text when text.trim().isNotEmpty => text,
     _ => null,
   };
+
+  static List<String> _ids(Object? value) => [
+    for (final id in value as List? ?? const [])
+      if (id is String && id.trim().isNotEmpty) id,
+  ];
 
   /// The deadline in [json]: the server's `due`, under a `deadline` that's
   /// what it's measured from; or the app's own, a date given.
@@ -827,10 +851,43 @@ List<String> goalProblems(List<Goal> goals) {
     if (goal.deadlineOffsetMinutes case final m? when m < 0) {
       problems.add("${name(goal)}'s deadline can't follow its parent's.");
     }
-    if (goal.active && goal.deadline == null) {
+    if (goal.ongoing) {
+      if (goal.deadline != null ||
+          goal.deadlineRule != null ||
+          goal.deadlineOffsetMinutes != null) {
+        problems.add('${name(goal)} is ongoing, so it has no deadline.');
+      }
+      if (goal.status == 'done' || goal.status == 'missed') {
+        problems.add(
+          '${name(goal)} is ongoing, so it’s never ${goal.status}: '
+          'retire it as obsolete.',
+        );
+      }
+      if (goal.habitId != null) {
+        problems.add(
+          "${name(goal)} is a habit's goal, so it can't be ongoing.",
+        );
+      }
+      if (tree[goal.parentId] case final parent? when !parent.ongoing) {
+        problems.add(
+          '${name(goal)} is ongoing, so its parent must be ongoing too.',
+        );
+      }
+    }
+    for (final id in goal.alsoServes) {
+      if (id == goal.id || id == goal.parentId) {
+        problems.add(
+          '${name(goal)} serves its own parent, or itself, already.',
+        );
+      } else if (tree[id] == null) {
+        problems.add("A goal “${goalTitle(goal)}” also serves isn't a goal.");
+      }
+    }
+    if (goal.active && goal.deadline == null && !goal.ongoing) {
       problems.add('${name(goal)} is active, so it needs a deadline.');
     }
-    if (goal.inactive &&
+    if (!goal.ongoing &&
+        goal.inactive &&
         goal.deadline == null &&
         goal.deadlineOffsetMinutes == null &&
         goal.deadlineRule == null) {

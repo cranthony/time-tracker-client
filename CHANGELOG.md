@@ -6,6 +6,20 @@ app, following [semantic versioning](https://semver.org): patch for fixes,
 minor for new features, major for changes that break something you rely
 on. Add the new version's section here at the same time; CI checks both.
 
+## 7.293.0
+
+- A goal can be ongoing: a why that never ends, like "Serve others". It
+  has no deadline, is never done or missed (only set aside or retired),
+  and sits only under another ongoing goal, so your purposes form a tree
+  above your dated goals, which take its priority and color. The goal
+  editor's Ongoing switch makes a goal so, dropping its deadline.
+- Besides its parent, a goal can also serve other goals ("Also serves" in
+  the goal editor). Habits and traits can serve a goal too ("Serves" in
+  the habit editor, "Why" in the trait editor); a recurring goal's habit
+  makes its goals under the goal it serves.
+- A goal's page lists what also serves it -- habits, traits and other
+  goals -- beside its sub-goals, and the other goals it also serves.
+
 ## 7.292.1
 
 - An event just made no longer goes missing from its day for a while

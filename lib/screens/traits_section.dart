@@ -207,6 +207,7 @@ class TraitsSectionState extends State<TraitsSection> {
       context,
       trait: trait,
       actions: widget.actions,
+      goals: widget.memory.goals ?? const [],
       preview: (parts) => widget.memory.scoreDraftParts(
         Subject.person(
           widget.memory.people?.withSelf.firstWhere((p) => p.isSelf) ??
@@ -229,6 +230,11 @@ class TraitsSectionState extends State<TraitsSection> {
               'parts': edited.parts,
               'scoring': edited.scoring?.toJson(),
               'facts': [for (final fact in edited.facts) fact.toJson()],
+              if (edited.serves != trait.serves) 'serves': edited.serves,
+              if (!listEquals(edited.alsoServes, trait.alsoServes))
+                'also_serves': edited.alsoServes.isEmpty
+                    ? null
+                    : edited.alsoServes,
             }),
     );
     if (saved != null) await reload();

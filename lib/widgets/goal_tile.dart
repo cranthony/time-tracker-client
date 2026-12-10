@@ -136,6 +136,7 @@ class GoalTile extends StatelessWidget {
         }
       else if (!goal.active)
         goalStatuses[goal.status] ?? goal.status,
+      if (goal.ongoing) 'Ongoing',
       if (goal.deadline != null) 'Due ${deadlineLabel(context, goal.deadline)}',
       if (goal.open && goal.misses.isNotEmpty)
         'Missed ${timesLabel(goal.misses.length)}',

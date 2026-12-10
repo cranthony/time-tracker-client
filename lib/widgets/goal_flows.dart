@@ -1110,7 +1110,7 @@ class GoalActions {
   Future<Map<String, String>?> _askDeadlines(List<Goal> goals, GoalTree tree) {
     final missing = [
       for (final g in goals)
-        if (g.deadline == null && g.deadlineRule == null) g,
+        if (g.deadline == null && g.deadlineRule == null && !g.ongoing) g,
     ];
     if (missing.isEmpty) return Future.value(const {});
     return showDialog<Map<String, String>>(

@@ -7,7 +7,7 @@ import '../models/habit.dart';
 import '../models/habit_graph.dart';
 import '../models/person.dart';
 import '../models/plan_action.dart';
-import '../models/goal.dart' show defaultGoalPriority;
+import '../models/goal.dart' show Goal, defaultGoalPriority;
 import '../models/recurring_goal.dart';
 import '../models/sub_goal_template.dart';
 import '../models/text_format.dart';
@@ -19,6 +19,7 @@ import 'edit_page.dart';
 import 'error_sheet.dart';
 import 'foundations_field.dart';
 import 'recurring_goal_editor.dart';
+import 'serves_field.dart';
 import 'sub_goal_editor.dart';
 import 'text_editor.dart';
 import 'traits_field.dart';
@@ -35,8 +36,9 @@ import 'traits_field.dart';
 /// or `update_habit` takes them (null to clear one), and returns what it
 /// returned, or null if it was called off. With [foundationChoices],
 /// what it's built on is picked from them; [foundationNames] names its
-/// foundations by id. With [scoreParts], its own parts are scored as
-/// they're edited, for the action picked.
+/// foundations by id. The goal it serves -- why it's done -- and the
+/// others it also serves are picked from [goals]. With [scoreParts], its
+/// own parts are scored as they're edited, for the action picked.
 Future<Habit?> showHabitEditor(
   BuildContext context, {
   Habit? habit,
@@ -45,11 +47,13 @@ Future<Habit?> showHabitEditor(
   List<GraphNode>? foundationChoices,
   Map<String, String> foundationNames = const {},
   PartsScorer? scoreParts,
+  List<Goal> goals = const [],
   required Future<Habit> Function(Map<String, Object?> fields) save,
 }) => showEditPage<Habit>(
   context,
   _HabitEditor(
     habit: habit,
+    goals: goals,
     actions: actions,
     traits: traits,
     foundationChoices: foundationChoices,
@@ -75,9 +79,11 @@ class _HabitEditor extends StatefulWidget {
     required this.foundationNames,
     required this.scoreParts,
     required this.save,
+    required this.goals,
   });
 
   final Habit? habit;
+  final List<Goal> goals;
   final List<PlanAction> actions;
   final List<Trait> traits;
   final List<GraphNode>? foundationChoices;
@@ -113,6 +119,10 @@ class _HabitEditorState extends State<_HabitEditor> {
   late PersonTraits _traits = widget.habit?.traits ?? const PersonTraits();
   late final PersonTraits _actionTraits = _traits;
   late List<String> _foundations = widget.habit?.foundations ?? const [];
+
+  /// The goal it serves, and the others it also serves.
+  late String? _serves = widget.habit?.serves;
+  late List<String> _alsoServes = [...?widget.habit?.alsoServes];
   bool _saving = false;
 
   late final Map<String, PlanAction> _byId = {
@@ -271,6 +281,10 @@ class _HabitEditorState extends State<_HabitEditor> {
     if (_foundations.join(',') !=
         (widget.habit?.foundations ?? const []).join(','))
       'foundations': _foundations.isEmpty ? null : _foundations,
+    if (_serves != widget.habit?.serves) 'serves': _serves,
+    if (_alsoServes.join(',') !=
+        (widget.habit?.alsoServes ?? const []).join(','))
+      'also_serves': _alsoServes.isEmpty ? null : _alsoServes,
     if (widget.habit != null) 'status': _status,
   };
 
@@ -380,6 +394,22 @@ class _HabitEditorState extends State<_HabitEditor> {
                       floatingLabelBehavior: FloatingLabelBehavior.always,
                     ),
                   ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 16),
+          child: FieldHotkey(
+            'W',
+            focusOnly: true,
+            child: ServesField(
+              goals: widget.goals,
+              serves: _serves,
+              alsoServes: _alsoServes,
+              onChanged: (serves, also) => setState(() {
+                _serves = serves;
+                _alsoServes = also;
+              }),
+            ),
           ),
         ),
         if (widget.foundationChoices case final choices?)
