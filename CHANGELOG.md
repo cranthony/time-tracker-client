@@ -6,6 +6,13 @@ app, following [semantic versioning](https://semver.org): patch for fixes,
 minor for new features, major for changes that break something you rely
 on. Add the new version's section here at the same time; CI checks both.
 
+## 7.292.1
+
+- An event just made no longer goes missing from its day for a while
+  when the day, asked for again before it was saved, comes back after:
+  what's saved is kept over an answer from before it -- an event deleted
+  no longer comes back for a while either.
+
 ## 7.292.0
 
 - In a browser, the copies of the server's last answers kept for showing
