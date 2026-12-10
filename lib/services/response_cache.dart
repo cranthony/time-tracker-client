@@ -2,14 +2,22 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'web_response_cache_stub.dart'
+    if (dart.library.js_interop) 'web_response_cache.dart';
+
 /// The server's last answers, by key, so a page can show them while it
 /// asks again. Best effort: anything that goes wrong reading or writing it
 /// just means nothing is cached.
 ///
-/// Kept, with [PrefsResponseCache], where the outbox keeps unsaved notes:
-/// SharedPreferences on Android, a file in AppData on Windows, and
-/// localStorage on the web.
+/// Kept, with [ResponseCache.local], in IndexedDB on the web, and off it
+/// with [PrefsResponseCache] where the outbox keeps unsaved changes:
+/// SharedPreferences on Android, a file in AppData on Windows.
 abstract class ResponseCache {
+  /// The app's: IndexedDB in a browser -- not localStorage, whose 5 MB or
+  /// so the outbox needs for changes waiting to be saved -- and
+  /// [PrefsResponseCache] elsewhere.
+  factory ResponseCache.local() => localResponseCache();
+
   /// The JSON value last [write]n under [key], or null if there's none.
   Future<Object?> read(String key);
 

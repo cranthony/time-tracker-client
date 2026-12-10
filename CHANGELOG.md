@@ -6,6 +6,15 @@ app, following [semantic versioning](https://semver.org): patch for fixes,
 minor for new features, major for changes that break something you rely
 on. Add the new version's section here at the same time; CI checks both.
 
+## 7.292.0
+
+- In a browser, the copies of the server's last answers kept for showing
+  pages straight away are kept in IndexedDB, which a site may fill far
+  more of, rather than in localStorage, whose 5 MB or so is left to
+  changes waiting to be saved. What an older version kept there is let
+  go, and fetched again as each page is next opened. Android and Windows
+  keep theirs as before.
+
 ## 7.291.2
 
 - When the browser's storage is full, a change -- deleting an event, say

@@ -183,7 +183,7 @@ Future<void> main() async {
   _recordWork(health);
   final auth = _authSession(interactive: true);
   final client = _client(auth, health);
-  final cache = PrefsResponseCache();
+  final cache = ResponseCache.local();
   final writeQueue = WriteQueue(
     store: PrefsOutboxStore.writes(),
     call: WriteQueue.callOn(client),
