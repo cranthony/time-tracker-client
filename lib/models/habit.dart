@@ -37,6 +37,8 @@ class Habit {
     this.noteFormat,
     this.traits = const PersonTraits(),
     this.foundations = const [],
+    this.serves,
+    this.alsoServes = const [],
     this.cancelledEvents = const [],
   });
 
@@ -90,6 +92,14 @@ class Habit {
   /// [habitSubject], and people, by id.
   final List<String> foundations;
 
+  /// The goal it serves: why it's done -- often an ongoing goal. A
+  /// recurring goal's habit makes its goals under it, while it's open.
+  /// What it's built on ([foundations]) is what it needs first, not why.
+  final String? serves;
+
+  /// The other goals it also serves, besides [serves], by id.
+  final List<String> alsoServes;
+
   /// The events the user cancelled that count against its
   /// follow-through, newest first, as the server recorded them: not sent
   /// back.
@@ -116,6 +126,8 @@ class Habit {
     noteFormat: noteFormat,
     traits: traits,
     foundations: foundations,
+    serves: serves,
+    alsoServes: alsoServes,
     cancelledEvents: events,
   );
 
@@ -138,6 +150,11 @@ class Habit {
     foundations: [
       for (final f in json['foundations'] as List? ?? const []) '$f',
     ],
+    serves: _id(json['serves']),
+    alsoServes: [
+      for (final g in json['also_serves'] as List? ?? const [])
+        if (g is String && g.isNotEmpty) g,
+    ],
     cancelledEvents: [
       for (final e in json['cancelled_events'] as List? ?? const [])
         ?CancelledEvent.fromJson(e),
@@ -159,6 +176,8 @@ class Habit {
     'note_format': ?noteFormat?.wire,
     if (!traits.isDefault) 'traits': traits.toJson(),
     if (foundations.isNotEmpty) 'foundations': foundations,
+    'serves': ?serves,
+    if (alsoServes.isNotEmpty) 'also_serves': alsoServes,
   };
 }
 

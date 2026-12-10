@@ -19,6 +19,7 @@ import 'goal_starts.dart';
 import 'hotkeys.dart';
 import 'text_editor.dart';
 import 'picker_sheet.dart';
+import 'serves_field.dart';
 import 'tree_picker.dart';
 
 /// Adds a goal (with no [goal]) under [parent] (the top level, if null),
@@ -35,7 +36,10 @@ import 'tree_picker.dart';
 /// Its deadline can instead be measured from its start, or another goal's
 /// deadline; and an inactive one can wait to be activated ("Starts":
 /// [GoalStartsEditor]). A new one can start with [status], [activateWhen]
-/// and [deadlineRule] -- the next goal in a chain, say.
+/// and [deadlineRule] -- the next goal in a chain, say. An [ongoing] one
+/// -- a why that never ends -- has no deadline and never waits, and
+/// can't be done or missed; one can be made so, or not, here. Besides
+/// its parent, it can also serve other goals ([ServesField]).
 /// Saving is off while the change breaks a rule (see [planned]) against
 /// [goals], every goal there is, saying which -- a change of status
 /// checked with what it takes ([editing]). A new one starts with [title]
@@ -59,6 +63,7 @@ Future<Map<String, Object?>?> showGoalEditor(
   String? status,
   Map<String, Object?>? activateWhen,
   Map<String, Object?>? deadlineRule,
+  bool ongoing = false,
   DateTime Function() now = DateTime.now,
 }) => Navigator.of(context).push<Map<String, Object?>>(
   MaterialPageRoute(
@@ -77,6 +82,7 @@ Future<Map<String, Object?>?> showGoalEditor(
       status: status,
       activateWhen: activateWhen,
       deadlineRule: deadlineRule,
+      ongoing: ongoing,
       now: now,
     ),
   ),
@@ -101,6 +107,7 @@ class GoalEditorPage extends StatefulWidget {
     this.status,
     this.activateWhen,
     this.deadlineRule,
+    this.ongoing = false,
     this.now = DateTime.now,
   });
 
@@ -125,6 +132,9 @@ class GoalEditorPage extends StatefulWidget {
   final String? status;
   final Map<String, Object?>? activateWhen;
   final Map<String, Object?>? deadlineRule;
+
+  /// Whether a new goal starts ongoing.
+  final bool ongoing;
   final DateTime Function() now;
 
   @override
@@ -196,6 +206,17 @@ class _GoalEditorPageState extends State<GoalEditorPage> {
   late TextFormat? _definitionOfDoneFormat = _goal?.definitionOfDoneFormat;
   late List<Named> _with = [...(_goal?.withWhom ?? widget.withWhom)];
   late List<Named> _for = [...(_goal?.forWhom ?? widget.forWhom)];
+
+  /// Whether it's ongoing: a why with no deadline, never done or missed.
+  late bool _ongoing = _goal?.ongoing ?? widget.ongoing;
+
+  /// The other goals it also serves, besides its parent.
+  late List<String> _alsoServes = [...?_goal?.alsoServes];
+
+  /// Whether it can be ongoing: not a habit's goal for a period, and
+  /// under an ongoing parent, if any.
+  bool get _canBeOngoing =>
+      _goal?.habitId == null && (widget.parent?.ongoing ?? true);
 
   /// Each section's, for J and K to highlight and letters to go to.
   final _sections = {
@@ -273,10 +294,13 @@ class _GoalEditorPageState extends State<GoalEditorPage> {
   /// What's set, keyed as the server takes it.
   Map<String, Object?> get _fields => {
     'title': _title.text.trim(),
-    if (_deadlineRule == null) 'deadline': _shownDeadline,
-    'deadline_offset_minutes': _offsetMinutes,
-    'deadline_rule': _deadlineRule,
-    'activate_when': _status == 'inactive' ? _activateWhen : null,
+    if (_deadlineRule == null || _ongoing)
+      'deadline': _ongoing ? null : _shownDeadline,
+    'deadline_offset_minutes': _ongoing ? null : _offsetMinutes,
+    'deadline_rule': _ongoing ? null : _deadlineRule,
+    'activate_when': _status == 'inactive' && !_ongoing ? _activateWhen : null,
+    'ongoing': _ongoing ? true : null,
+    'also_serves': _alsoServes.isEmpty ? null : _alsoServes,
     'priority': _priority,
     'background_color': _color,
     'expected_minutes': _expected,
@@ -334,6 +358,8 @@ class _GoalEditorPageState extends State<GoalEditorPage> {
           ? null
           : goal.definitionOfDoneFormat?.wire,
       'attribution_hints': goal.attributionHints,
+      'ongoing': goal.ongoing ? true : null,
+      'also_serves': goal.alsoServes.isEmpty ? null : goal.alsoServes,
     };
     return {
       for (final MapEntry(:key, :value) in fields.entries)
@@ -361,6 +387,10 @@ class _GoalEditorPageState extends State<GoalEditorPage> {
 
   String? get _problem {
     if (_title.text.trim().isEmpty) return 'Give it a title.';
+    if (_ongoing && (_status == 'done' || _status == 'missed')) {
+      return 'An ongoing goal is never $_status: retire it as obsolete.';
+    }
+    if (_ongoing) return _planProblem;
     if (_follows && _offsetMinutes == null) {
       return "Say how long before its parent's it's due.";
     }
@@ -370,6 +400,11 @@ class _GoalEditorPageState extends State<GoalEditorPage> {
     if (_from == _DeadlineFrom.goal && _afterGoal == null) {
       return 'Pick the goal its deadline comes after.';
     }
+    return _planProblem;
+  }
+
+  /// What the rules say of the change, as it'd be made.
+  String? get _planProblem {
     final goal = _goal;
     final tree = GoalTree(widget.goals);
     if (goal != null && _status == 'done' && goal.status != 'done') {
@@ -749,13 +784,30 @@ class _GoalEditorPageState extends State<GoalEditorPage> {
             controller: _title,
             autofocus: goal == null,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Title',
-              hintText: 'An outcome you can mark done',
+              hintText: _ongoing
+                  ? 'A why that never ends'
+                  : 'An outcome you can mark done',
             ),
             onChanged: (_) => setState(() {}),
           ),
         ),
+        if (_canBeOngoing || _ongoing)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Ongoing'),
+            subtitle: const Text(
+              'A why that never ends: no deadline, never done or missed',
+            ),
+            value: _ongoing,
+            onChanged: (value) => setState(() {
+              _ongoing = value;
+              if (value && (_status == 'done' || _status == 'missed')) {
+                _status = 'active';
+              }
+            }),
+          ),
         const SizedBox(height: 8),
         _section(
           _Section.status,
@@ -775,7 +827,10 @@ class _GoalEditorPageState extends State<GoalEditorPage> {
                     initialValue: _status,
                     items: [
                       for (final MapEntry(:key, :value) in goalStatuses.entries)
-                        DropdownMenuItem(value: key, child: Text(value)),
+                        if (!_ongoing ||
+                            key == _status ||
+                            (key != 'done' && key != 'missed'))
+                          DropdownMenuItem(value: key, child: Text(value)),
                     ],
                     onChanged: (picked) {
                       if (picked != null) setState(() => _status = picked);
@@ -783,171 +838,172 @@ class _GoalEditorPageState extends State<GoalEditorPage> {
                   ),
           ),
         ),
-        _section(
-          _Section.deadline,
-          hint: Hotkey.goalDeadline,
-          child: GoalField(
-            label: 'Deadline',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
-                    for (final from in _DeadlineFrom.values)
-                      if (from != _DeadlineFrom.parent || parent != null)
-                        ChoiceChip(
-                          label: Text(from.label),
-                          selected: _from == from,
-                          onSelected: (_) => setState(() {
-                            // Untied, it keeps the deadline it had.
-                            if (from == _DeadlineFrom.date) {
-                              _deadline = _shownDeadline ?? _deadline;
-                            }
-                            _from = from;
-                          }),
-                        ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                if (_follows && parent != null)
-                  Text(
-                    parent.deadline == null
-                        ? '“${goalTitle(parent)}” has no deadline yet'
-                        : '${deadlineLabel(context, deadline)} · '
-                              '${followsLabel(goalTitle(parent), _offsetMinutes ?? 0)}',
-                  ),
-                if (_from == _DeadlineFrom.goal)
-                  OutlinedButton.icon(
-                    icon: const GoalIcon(size: 18),
-                    label: Text(switch (tree[_afterGoal]) {
-                      final g? => 'After “${goalTitle(g)}” is due',
-                      null => 'Pick the goal',
-                    }),
-                    onPressed: _pickAfterGoal,
-                  ),
-                if (_from == _DeadlineFrom.start ||
-                    _from == _DeadlineFrom.goal) ...[
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      for (final (label, minutes) in const [
-                        ('Same day', 0),
-                        ('1 day after', Duration.minutesPerDay),
-                        ('1 week after', 7 * Duration.minutesPerDay),
-                      ])
-                        ChoiceChip(
-                          label: Text(label),
-                          selected: _after.text.trim() == '$minutes',
-                          onSelected: (_) => setState(() {
-                            _after.text = '$minutes';
-                            _afterPicks++;
-                          }),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  DurationField(
-                    // Shown anew when a chip sets it.
-                    key: ValueKey(('after', _afterPicks)),
-                    controller: _after,
-                    label: _from == _DeadlineFrom.start
-                        ? 'How long after it starts'
-                        : "How long after that goal's",
-                    units: DurationUnits.weeksDays,
-                    onChanged: () => setState(() {}),
-                  ),
-                ],
-                if (_follows) ...[
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      for (final (label, minutes) in const [
-                        ("Same as parent's", 0),
-                        ('1 day before', Duration.minutesPerDay),
-                        ('1 week before', 7 * Duration.minutesPerDay),
-                      ])
-                        ChoiceChip(
-                          label: Text(label),
-                          selected: _offsetMinutes == minutes,
-                          onSelected: (_) => setState(() {
-                            _offset.text = '$minutes';
-                            _offsetPicks++;
-                          }),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  DurationField(
-                    // Shown anew when a chip sets it.
-                    key: ValueKey(_offsetPicks),
-                    controller: _offset,
-                    label: "How long before its parent's",
-                    units: DurationUnits.weeksDays,
-                    onChanged: () => setState(() {}),
-                  ),
-                ] else if (_from == _DeadlineFrom.date) ...[
+        if (!_ongoing)
+          _section(
+            _Section.deadline,
+            hint: Hotkey.goalDeadline,
+            child: GoalField(
+              label: 'Deadline',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Wrap(
                     spacing: 8,
                     runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      OutlinedButton.icon(
-                        icon: const Icon(Icons.event),
-                        label: Text(
-                          _deadline == null
-                              ? 'Pick a date'
-                              : deadlineLabel(context, _deadline),
-                        ),
-                        onPressed: _pickDate,
-                      ),
-                      if (_deadline != null)
-                        TextButton.icon(
-                          icon: const Icon(Icons.schedule),
+                      for (final from in _DeadlineFrom.values)
+                        if (from != _DeadlineFrom.parent || parent != null)
+                          ChoiceChip(
+                            label: Text(from.label),
+                            selected: _from == from,
+                            onSelected: (_) => setState(() {
+                              // Untied, it keeps the deadline it had.
+                              if (from == _DeadlineFrom.date) {
+                                _deadline = _shownDeadline ?? _deadline;
+                              }
+                              _from = from;
+                            }),
+                          ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (_follows && parent != null)
+                    Text(
+                      parent.deadline == null
+                          ? '“${goalTitle(parent)}” has no deadline yet'
+                          : '${deadlineLabel(context, deadline)} · '
+                                '${followsLabel(goalTitle(parent), _offsetMinutes ?? 0)}',
+                    ),
+                  if (_from == _DeadlineFrom.goal)
+                    OutlinedButton.icon(
+                      icon: const GoalIcon(size: 18),
+                      label: Text(switch (tree[_afterGoal]) {
+                        final g? => 'After “${goalTitle(g)}” is due',
+                        null => 'Pick the goal',
+                      }),
+                      onPressed: _pickAfterGoal,
+                    ),
+                  if (_from == _DeadlineFrom.start ||
+                      _from == _DeadlineFrom.goal) ...[
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final (label, minutes) in const [
+                          ('Same day', 0),
+                          ('1 day after', Duration.minutesPerDay),
+                          ('1 week after', 7 * Duration.minutesPerDay),
+                        ])
+                          ChoiceChip(
+                            label: Text(label),
+                            selected: _after.text.trim() == '$minutes',
+                            onSelected: (_) => setState(() {
+                              _after.text = '$minutes';
+                              _afterPicks++;
+                            }),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    DurationField(
+                      // Shown anew when a chip sets it.
+                      key: ValueKey(('after', _afterPicks)),
+                      controller: _after,
+                      label: _from == _DeadlineFrom.start
+                          ? 'How long after it starts'
+                          : "How long after that goal's",
+                      units: DurationUnits.weeksDays,
+                      onChanged: () => setState(() {}),
+                    ),
+                  ],
+                  if (_follows) ...[
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final (label, minutes) in const [
+                          ("Same as parent's", 0),
+                          ('1 day before', Duration.minutesPerDay),
+                          ('1 week before', 7 * Duration.minutesPerDay),
+                        ])
+                          ChoiceChip(
+                            label: Text(label),
+                            selected: _offsetMinutes == minutes,
+                            onSelected: (_) => setState(() {
+                              _offset.text = '$minutes';
+                              _offsetPicks++;
+                            }),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    DurationField(
+                      // Shown anew when a chip sets it.
+                      key: ValueKey(_offsetPicks),
+                      controller: _offset,
+                      label: "How long before its parent's",
+                      units: DurationUnits.weeksDays,
+                      onChanged: () => setState(() {}),
+                    ),
+                  ] else if (_from == _DeadlineFrom.date) ...[
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.event),
                           label: Text(
-                            deadlineHasTime(_deadline)
-                                ? 'Change time'
-                                : 'Add a time',
+                            _deadline == null
+                                ? 'Pick a date'
+                                : deadlineLabel(context, _deadline),
                           ),
-                          onPressed: _pickTime,
+                          onPressed: _pickDate,
                         ),
-                      if (deadlineHasTime(_deadline))
-                        TextButton(
-                          onPressed: () => setState(
-                            () => _deadline = _deadline!.split('T').first,
+                        if (_deadline != null)
+                          TextButton.icon(
+                            icon: const Icon(Icons.schedule),
+                            label: Text(
+                              deadlineHasTime(_deadline)
+                                  ? 'Change time'
+                                  : 'Add a time',
+                            ),
+                            onPressed: _pickTime,
                           ),
-                          child: const Text('End of day'),
+                        if (deadlineHasTime(_deadline))
+                          TextButton(
+                            onPressed: () => setState(
+                              () => _deadline = _deadline!.split('T').first,
+                            ),
+                            child: const Text('End of day'),
+                          ),
+                        if (_deadline != null && _status != 'active')
+                          IconButton(
+                            tooltip: 'No deadline',
+                            icon: const Icon(Icons.clear),
+                            onPressed: () => setState(() => _deadline = null),
+                          ),
+                      ],
+                    ),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        ActionChip(
+                          label: const Text('End of today'),
+                          onPressed: () =>
+                              setState(() => _deadline = endOfToday(now)),
                         ),
-                      if (_deadline != null && _status != 'active')
-                        IconButton(
-                          tooltip: 'No deadline',
-                          icon: const Icon(Icons.clear),
-                          onPressed: () => setState(() => _deadline = null),
+                        ActionChip(
+                          label: const Text('End of this week'),
+                          onPressed: () =>
+                              setState(() => _deadline = endOfWeek(now)),
                         ),
-                    ],
-                  ),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      ActionChip(
-                        label: const Text('End of today'),
-                        onPressed: () =>
-                            setState(() => _deadline = endOfToday(now)),
-                      ),
-                      ActionChip(
-                        label: const Text('End of this week'),
-                        onPressed: () =>
-                            setState(() => _deadline = endOfWeek(now)),
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
-        ),
-        if (_status == 'inactive')
+        if (_status == 'inactive' && !_ongoing)
           _section(
             _Section.starts,
             hint: Hotkey.goalStarts,
@@ -1053,6 +1109,17 @@ class _GoalEditorPageState extends State<GoalEditorPage> {
               ),
             ),
           ),
+        GoalField(
+          label: 'Also serves',
+          child: ServesField(
+            goals: widget.goals,
+            serves: parent?.id,
+            alsoServes: _alsoServes,
+            canPickMain: false,
+            except: goal?.id,
+            onChanged: (_, also) => setState(() => _alsoServes = also),
+          ),
+        ),
         _section(
           _Section.people,
           hint: Hotkey.goalPeople,

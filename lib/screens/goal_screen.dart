@@ -5,6 +5,7 @@ import '../models/goal.dart';
 import '../models/goal_activation.dart';
 import '../models/habit.dart';
 import '../models/recurring_goal.dart';
+import '../models/trait.dart';
 import '../services/goals_repository.dart';
 import '../services/plan_memory.dart';
 import '../widgets/app_menu.dart' show RefreshButton;
@@ -212,6 +213,7 @@ class _GoalScreenState extends State<GoalScreen> {
             children: [
               _fields(context, goal, tree, spent[goal.id]),
               if (goal.habitId case final habitId?) _fromHabit(habitId),
+              ?_serving(goal, tree),
               const Divider(height: 24),
               Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 4, 0),
@@ -347,6 +349,89 @@ class _GoalScreenState extends State<GoalScreen> {
     );
   }
 
+  /// The other goals [goal] also serves, and the habits, traits and goals
+  /// that serve it besides its sub-goals -- its hows that aren't under
+  /// it -- each a chip, a goal's and a habit's opening its page. Null if
+  /// there are none.
+  Widget? _serving(Goal goal, GoalTree tree) {
+    final habits = [
+      for (final h in widget.memory.habits ?? const <Habit>[])
+        if (h.status != 'deleted' &&
+            (h.serves == goal.id || h.alsoServes.contains(goal.id)))
+          h,
+    ];
+    final traits = [
+      for (final t in widget.memory.traits ?? const <Trait>[])
+        if (t.status != 'archived' &&
+            (t.serves == goal.id || t.alsoServes.contains(goal.id)))
+          t,
+    ];
+    final goals = [
+      for (final g in byPriority(tree.byId.values, tree))
+        if (g.alsoServes.contains(goal.id) && g.open) g,
+    ];
+    final also = [for (final id in goal.alsoServes) ?tree[id]];
+    if (habits.isEmpty && traits.isEmpty && goals.isEmpty && also.isEmpty) {
+      return null;
+    }
+    final pages = HabitPages.of(context, widget.memory);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (also.isNotEmpty)
+            GoalField(
+              label: 'Also serves',
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  for (final g in also)
+                    ActionChip(
+                      avatar: const GoalIcon(size: 16),
+                      label: Text(goalTitle(g)),
+                      onPressed: () => _open(g),
+                    ),
+                ],
+              ),
+            ),
+          if (habits.isNotEmpty || traits.isNotEmpty || goals.isNotEmpty)
+            GoalField(
+              label: 'Served by',
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  for (final h in habits)
+                    ActionChip(
+                      avatar: const Icon(Icons.repeat, size: 16),
+                      label: Text(habitName(h)),
+                      tooltip: h.serves == goal.id ? 'Habit' : 'Habit, also',
+                      onPressed: pages == null
+                          ? null
+                          : () => pages.open(context, h),
+                    ),
+                  for (final t in traits)
+                    Chip(
+                      avatar: const Icon(Icons.psychology_outlined, size: 16),
+                      label: Text(t.name),
+                    ),
+                  for (final g in goals)
+                    ActionChip(
+                      avatar: const GoalIcon(size: 16),
+                      label: Text(goalTitle(g)),
+                      tooltip: 'Also serves it',
+                      onPressed: () => _open(g),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   /// The goal [goal]'s under, tapped to open its page -- or that it's at
   /// the top level -- and Move to put it under another, or at the top.
   Widget _parent(Goal goal, Goal? parent) => Wrap(
@@ -370,21 +455,26 @@ class _GoalScreenState extends State<GoalScreen> {
   );
 
   /// What [goal]'s status can change to, with what each's called.
-  static List<(String, String)> _statusMoves(Goal goal) =>
-      switch (goal.status) {
-        'active' => const [
-          ('done', 'Mark done'),
-          ('missed', 'Mark missed'),
-          ('obsolete', 'Mark obsolete'),
-          ('inactive', 'Deactivate'),
-        ],
-        'inactive' => const [
-          ('active', 'Activate'),
-          ('obsolete', 'Mark obsolete'),
-          ('missed', 'Mark missed'),
-        ],
-        _ => const [('active', 'Reopen'), ('inactive', 'Reopen as inactive')],
-      };
+  static List<(String, String)> _statusMoves(Goal goal) => [
+    for (final move in _movesFrom(goal))
+      // An ongoing goal is never done or missed: only retired.
+      if (!goal.ongoing || (move.$1 != 'done' && move.$1 != 'missed')) move,
+  ];
+
+  static List<(String, String)> _movesFrom(Goal goal) => switch (goal.status) {
+    'active' => const [
+      ('done', 'Mark done'),
+      ('missed', 'Mark missed'),
+      ('obsolete', 'Mark obsolete'),
+      ('inactive', 'Deactivate'),
+    ],
+    'inactive' => const [
+      ('active', 'Activate'),
+      ('obsolete', 'Mark obsolete'),
+      ('missed', 'Mark missed'),
+    ],
+    _ => const [('active', 'Reopen'), ('inactive', 'Reopen as inactive')],
+  };
 
   static const _retryLabel = 'Missed, try again…';
 
@@ -392,7 +482,8 @@ class _GoalScreenState extends State<GoalScreen> {
 
   /// Whether [goal] can be marked missed and tried again: open, with a
   /// deadline -- passed or not.
-  static bool _canRetry(Goal goal) => goal.open && goal.due != null;
+  static bool _canRetry(Goal goal) =>
+      goal.open && goal.due != null && !goal.ongoing;
 
   /// [goal]'s status, with the first two it can change to, trying it
   /// again if it can be, and, active, deactivating it until something
@@ -499,7 +590,11 @@ class _GoalScreenState extends State<GoalScreen> {
             ),
           GoalField(
             label: 'Deadline',
-            child: goal.deadline == null && goal.deadlineRule == null
+            child: goal.ongoing
+                ? const GoalFieldEmpty(
+                    'None: it’s ongoing, a why that never ends',
+                  )
+                : goal.deadline == null && goal.deadlineRule == null
                 ? const GoalFieldEmpty('None')
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

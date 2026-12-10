@@ -19,6 +19,8 @@ class Trait {
     this.facts = const [],
     this.problems = const [],
     this.icon,
+    this.serves,
+    this.alsoServes = const [],
   });
 
   /// Made from its first name when it's created; it never changes.
@@ -54,6 +56,13 @@ class Trait {
   /// null for none. See [traitIconProblem].
   final String? icon;
 
+  /// The goal it serves: why the user wants to be so -- often an ongoing
+  /// goal.
+  final String? serves;
+
+  /// The other goals it also serves, besides [serves], by id.
+  final List<String> alsoServes;
+
   factory Trait.fromJson(Map<String, dynamic> json) => Trait(
     id: json['id'] as String?,
     name: json['name'] as String? ?? '',
@@ -77,6 +86,14 @@ class Trait {
       final String svg when svg.trim().isNotEmpty => svg,
       _ => null,
     },
+    serves: switch (json['serves']) {
+      final String id when id.trim().isNotEmpty => id,
+      _ => null,
+    },
+    alsoServes: [
+      for (final g in json['also_serves'] as List? ?? const [])
+        if (g is String && g.isNotEmpty) g,
+    ],
   );
 
   /// As `create_trait` and `update_trait` take it.
@@ -90,6 +107,8 @@ class Trait {
     'scoring': ?scoring?.toJson(),
     'facts': [for (final fact in facts) fact.toJson()],
     'icon': ?icon,
+    'serves': ?serves,
+    if (alsoServes.isNotEmpty) 'also_serves': alsoServes,
   };
 }
 
