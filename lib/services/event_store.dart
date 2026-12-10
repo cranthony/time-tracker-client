@@ -45,6 +45,15 @@ class EventStore extends ChangeNotifier {
   /// asked for: an event across midnight is in each day it's in.
   final _days = <String, ({DateTime at, List<Event> events})>{};
 
+  /// The events saved lately, by id, with when: a fetch asked for before
+  /// one was saved, and answered after, has them as they were before --
+  /// a new one not there at all -- so they're put over what it gives.
+  final _saves = <String, ({DateTime at, Event event})>{};
+
+  /// How long a save is kept over fetches asked for before it: longer
+  /// than any request is waited for.
+  static const _savesKept = Duration(minutes: 2);
+
   /// Counts the changes, for what's worked out from the events to know
   /// when to work it out again.
   int get version => _version;
@@ -147,6 +156,7 @@ class EventStore extends ChangeNotifier {
   /// differ from what it had.
   bool _put(DateTime from, DateTime to, List<Event> events, [DateTime? asked]) {
     final at = asked ?? clock();
+    events = _withSavesSince(events, at);
     var changed = false;
     for (var d = from; d.isBefore(to); d = _plusDays(d, 1)) {
       final next = _plusDays(d, 1);
@@ -159,6 +169,23 @@ class EventStore extends ChangeNotifier {
       _days[key] = (at: at, events: day);
     }
     return changed;
+  }
+
+  /// [events], as fetched -- asked for at [asked] -- with each saved since
+  /// as saved: the server may have answered from before it was.
+  List<Event> _withSavesSince(List<Event> events, DateTime asked) {
+    _saves.removeWhere((_, s) => clock().difference(s.at) > _savesKept);
+    final since = {
+      for (final MapEntry(:key, :value) in _saves.entries)
+        if (value.at.isAfter(asked)) key: value.event,
+    };
+    if (since.isEmpty) return events;
+    return [
+      for (final e in events)
+        if (!since.containsKey(e.id)) e,
+      for (final e in since.values)
+        if (!e.isCancelled) e,
+    ]..sort((a, b) => a.start.compareTo(b.start));
   }
 
   /// Whether [a] and [b] are the same events, alike in every way.
@@ -181,6 +208,10 @@ class EventStore extends ChangeNotifier {
         if (e.id != null) e.id!: e,
     };
     if (byId.isEmpty) return;
+    final at = clock();
+    for (final MapEntry(:key, :value) in byId.entries) {
+      _saves[key] = (at: at, event: value);
+    }
     for (final MapEntry(:key, :value) in _days.entries.toList()) {
       final from = DateTime.parse(key), to = _plusDays(DateTime.parse(key), 1);
       _days[key] = (
@@ -315,6 +346,7 @@ class EventStore extends ChangeNotifier {
     await _restored;
     _saveTimer?.cancel();
     _days.clear();
+    _saves.clear();
     _version++;
     notifyListeners();
     try {

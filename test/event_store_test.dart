@@ -146,6 +146,40 @@ void main() {
     expect(changes, 2);
   });
 
+  test('a fetch asked for before a save, answered after it, keeps what '
+      'was saved', () async {
+    var now = _now;
+    final store = EventStore(
+      repository: InMemoryEventsRepository([_event('call', 14)]),
+      clock: () => now,
+    );
+    store.putDay(_day(14), [_event('call', 14)]);
+
+    // The day's asked for again, then an event's made on it -- and a
+    // call there cancelled -- and saved before the server answers, with
+    // the day as it was before.
+    final asked = now;
+    now = now.add(const Duration(seconds: 1));
+    final cancelled = Event.fromJson({
+      ..._event('call', 14).toJson(),
+      'is_cancelled': true,
+    });
+    store.putEvents([_event('interview', 14, hour: 15), cancelled]);
+    expect(store.day(_day(14))?.map((e) => e.id), ['interview']);
+    now = now.add(const Duration(seconds: 1));
+    store.putDay(_day(14), [_event('call', 14)], asked: asked);
+    expect(store.day(_day(14))?.map((e) => e.id), ['interview']);
+
+    // Asked for after: the server's, as it is.
+    store.putDay(_day(14), [_event('interview', 14, hour: 16)]);
+    expect(store.day(_day(14))?.single.start.hour, 16);
+
+    // A save long past isn't put over an old answer any more.
+    now = now.add(const Duration(minutes: 5));
+    store.putDay(_day(14), [_event('call', 14)], asked: asked);
+    expect(store.day(_day(14))?.map((e) => e.id), ['call']);
+  });
+
   test('warming the scores loads as far back as the traits read, from '
       'each day scored', () async {
     final repository = _CountingEvents([]);
