@@ -6,11 +6,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:time_tracker_client/models/event.dart';
+import 'package:time_tracker_client/models/goal.dart';
 import 'package:time_tracker_client/models/note.dart';
 import 'package:time_tracker_client/models/person.dart';
 import 'package:time_tracker_client/models/proposal.dart';
+import 'package:time_tracker_client/outbox/event_outbox.dart';
+import 'package:time_tracker_client/outbox/outbox_store.dart';
 import 'package:time_tracker_client/screens/events_screen.dart';
 import 'package:time_tracker_client/services/events_repository.dart';
+import 'package:time_tracker_client/services/goals_repository.dart';
 import 'package:time_tracker_client/services/mcp_client.dart';
 import 'package:time_tracker_client/services/people_repository.dart';
 import 'package:time_tracker_client/services/plan_memory.dart';
@@ -258,11 +262,14 @@ void main() {
     late InMemoryEventsRepository events;
     late _Proposals proposals;
     late InMemoryPeopleRepository people;
+    late InMemoryGoalsRepository goals;
+    EventOutbox? outbox;
 
     Future<void> open(
       WidgetTester tester, {
       Map<String, Object?> extra = const {},
       Hotkeys? hotkeys,
+      bool queued = false,
     }) async {
       tester.view.physicalSize = const Size(800, 1400);
       tester.view.devicePixelRatio = 1;
@@ -280,7 +287,16 @@ void main() {
         Proposal.fromJson({...proposalJson(), ...extra}),
         events: events,
         people: people,
+        goals: goals = InMemoryGoalsRepository(),
       );
+      outbox = queued
+          ? EventOutbox(
+              store: InMemoryOutboxStore(),
+              events: events,
+              proposals: proposals,
+            )
+          : null;
+      if (outbox case final o?) addTearDown(o.dispose);
       await tester.pumpWidget(
         PeopleScope(
           repository: people,
@@ -297,6 +313,7 @@ void main() {
                 serverLabel: 'offline demo',
                 proposals: proposals,
                 proposalSeen: ProposalSeenStore(persist: false),
+                eventOutbox: outbox,
                 clock: () => now,
               ),
             ),
@@ -851,6 +868,107 @@ void main() {
       expect(find.textContaining('Dropped: not real'), findsOneWidget);
     });
 
+    /// Two new people, and a new goal with one of them.
+    Map<String, Object?> goalWithJo() => {
+      'additions': {
+        'people': [
+          {'ref': 'new:jo', 'name': 'Jo', 'context': "Sam's friend"},
+          {'ref': 'new:kim', 'name': 'Kim'},
+        ],
+        'goals': [
+          {
+            'ref': 'new:dance',
+            'title': 'Go dancing',
+            'deadline': '2026-11-01',
+            'with_ids': ['new:jo', 'sam'],
+          },
+        ],
+      },
+    };
+
+    /// Makes the goal shown now, inactive, from its sheet.
+    Future<void> makeGoal(WidgetTester tester) async {
+      await tester.tap(find.byTooltip('Settle it').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Make it now, inactive'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Make it'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> nextAddition(WidgetTester tester) async {
+      await tester.tap(find.byTooltip('Next addition'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a goal made now is made with the new people it names, and '
+        'only those', (tester) async {
+      await open(tester, extra: goalWithJo());
+      await page(tester, 'Added (3)');
+      await nextAddition(tester);
+      await nextAddition(tester);
+      await tester.tap(find.byTooltip('Settle it').first);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Also makes Jo.'), findsNWidgets(2));
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      await makeGoal(tester);
+      expect(proposals.amends.single.toJson(), {
+        'additions': [
+          {'ref': 'new:jo', 'use': 'create'},
+          {'ref': 'new:dance', 'use': 'create', 'name': 'Go dancing'},
+        ],
+      });
+      expect(find.text('Made the goal “Go dancing”, and Jo.'), findsOneWidget);
+      final jo = (await people.people()).people.singleWhere(
+        (p) => p.name == 'Jo',
+      );
+      final Goal made = (await goals.goals()).single;
+      expect(made.withIds, [jo.id, 'sam']);
+    });
+
+    testWidgets('a goal made active at once is made with the new people it '
+        'names', (tester) async {
+      await open(tester, extra: goalWithJo());
+      await page(tester, 'Added (3)');
+      await nextAddition(tester);
+      await nextAddition(tester);
+      await tester.tap(find.byTooltip('Make it an active goal'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Also makes Jo'), findsOneWidget);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      final sent = proposals.amends.single.additions;
+      expect([for (final a in sent) a.ref], ['new:jo', 'new:dance']);
+      expect(sent.first.deadline, isNull);
+      expect(sent.last.deadline, isNotNull);
+    });
+
+    testWidgets("a goal doesn't make again someone a change waiting to be "
+        'saved settles', (tester) async {
+      await open(tester, extra: goalWithJo(), queued: true);
+      outbox!.setPaused(true);
+      await page(tester, 'Added (3)');
+      await tester.tap(find.byTooltip('Settle it').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Drop it'));
+      await tester.pumpAndSettle();
+      await nextAddition(tester);
+      await nextAddition(tester);
+      await makeGoal(tester);
+      expect(
+        [
+          for (final w in outbox!.pending)
+            [for (final a in w.edits.additions) (a.ref, a.use)],
+        ],
+        [
+          [('new:jo', AdditionUse.drop)],
+          [('new:dance', AdditionUse.create)],
+        ],
+      );
+    });
+
     testWidgets('a location made now is put in the group picked in its '
         'sheet, with its hint as Claude has it', (tester) async {
       await open(tester);
@@ -1221,7 +1339,7 @@ Map<String, Object?> recapJson() => {
 
 /// An in-memory proposal that records the edits made to it.
 class _Proposals extends InMemoryProposalRepository {
-  _Proposals(super.proposal, {super.events, super.people});
+  _Proposals(super.proposal, {super.events, super.people, super.goals});
 
   final amends = <ProposalEdits>[];
   Object? error;

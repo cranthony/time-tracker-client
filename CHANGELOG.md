@@ -6,6 +6,12 @@ app, following [semantic versioning](https://semver.org): patch for fixes,
 minor for new features, major for changes that break something you rely
 on. Add the new version's section here at the same time; CI checks both.
 
+## 7.294.1
+
+- A new goal a proposal adds can be made now even if it names new people
+  not settled yet: they're made with it, and the app says so first. The
+  save used to be refused, holding up every change after it.
+
 ## 7.294.0
 
 - The Goals tab's purposes button shows your purposes: the ongoing goals

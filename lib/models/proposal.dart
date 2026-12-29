@@ -614,6 +614,21 @@ class Proposal {
   /// applied: until then, named by their refs.
   final List<ProposalAddition> additions;
 
+  /// The new people [goal], one of [additions], names that are still to
+  /// settle -- less those [settling] already, in changes waiting to be
+  /// saved: the server makes a goal only once they're settled, or with
+  /// them.
+  List<ProposalAddition> newPeopleOf(
+    ProposalAddition goal, {
+    Set<String> settling = const {},
+  }) {
+    final named = {...goal.withIds, ...goal.forIds}.difference(settling);
+    return [
+      for (final a in additions)
+        if (a.kind == AdditionKind.person && named.contains(a.ref)) a,
+    ];
+  }
+
   /// Those of [additions] the user settled, no longer listed there:
   /// made, found among those already there, or dropped.
   final List<AdditionSettled> settledAdditions;

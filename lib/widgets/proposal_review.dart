@@ -2400,18 +2400,25 @@ final class CreateAddition extends AdditionChoice {
   final String? deadline;
 }
 
+/// That making a goal also makes the new people it names, [names]: null
+/// with none.
+String? alsoMakesLabel(List<String> names) =>
+    names.isEmpty ? null : 'Also makes ${names.join(', ')}';
+
 /// Asks when the new goal [addition] is due -- its deadline, if Claude
 /// gave one, to start with -- to make it now, active: null if dismissed.
+/// [alsoMakes] names the new people made with it.
 Future<CreateAddition?> activateGoal(
   BuildContext context,
   ProposalAddition addition, {
+  List<String> alsoMakes = const [],
   DateTime Function() now = DateTime.now,
 }) async {
   final today = now();
   final given = deadlineEnd(addition.deadline);
   final picked = await pickDeadline(
     context,
-    helpText: 'Due by',
+    helpText: ['Due by', ?alsoMakesLabel(alsoMakes)].join(' · '),
     deadline: given == null || given.isBefore(today) ? null : addition.deadline,
     initialDate: today,
     firstDate: DateTime(today.year, today.month, today.day),
@@ -2446,13 +2453,15 @@ final class AskAboutAddition extends AdditionChoice {
 /// corrected; one already there, of [existing] (by id, with its name and
 /// what tells it apart), searched by name; or dropped. Once it's
 /// [settled], it can be put back as Claude proposed it. Either way, it can
-/// be asked about, in a note for Claude.
+/// be asked about, in a note for Claude. [alsoMakes] names the new people
+/// made with it, if it's a goal made now.
 Future<AdditionChoice?> showAdditionSheet(
   BuildContext context,
   ProposalAddition addition, {
   AdditionSettled? settled,
   String? settledAs,
   List<({String id, String name, String? detail})> existing = const [],
+  List<String> alsoMakes = const [],
 }) => showModalBottomSheet<AdditionChoice>(
   context: context,
   isScrollControlled: true,
@@ -2462,6 +2471,7 @@ Future<AdditionChoice?> showAdditionSheet(
     settled: settled,
     settledAs: settledAs,
     existing: existing,
+    alsoMakes: alsoMakes,
   ),
 );
 
@@ -2471,12 +2481,14 @@ class _AdditionSheet extends StatefulWidget {
     required this.settled,
     required this.settledAs,
     required this.existing,
+    required this.alsoMakes,
   });
 
   final ProposalAddition addition;
   final AdditionSettled? settled;
   final String? settledAs;
   final List<({String id, String name, String? detail})> existing;
+  final List<String> alsoMakes;
 
   @override
   State<_AdditionSheet> createState() => _AdditionSheetState();
@@ -2562,9 +2574,19 @@ class _AdditionSheetState extends State<_AdditionSheet> {
               ListTile(
                 leading: const Icon(Icons.play_arrow_outlined),
                 title: const Text('Make it an active goal'),
-                subtitle: const Text('Now, due when you say'),
+                subtitle: Text(
+                  [
+                    'Now, due when you say.',
+                    if (alsoMakesLabel(widget.alsoMakes) case final also?)
+                      '$also.',
+                  ].join(' '),
+                ),
                 onTap: () async {
-                  final made = await activateGoal(context, a);
+                  final made = await activateGoal(
+                    context,
+                    a,
+                    alsoMakes: widget.alsoMakes,
+                  );
                   if (made != null && context.mounted) {
                     Navigator.of(context).pop(made);
                   }
@@ -2578,8 +2600,12 @@ class _AdditionSheetState extends State<_AdditionSheet> {
                     : 'Make it now',
               ),
               subtitle: Text(
-                'As Claude has it, or corrected. It stays, whatever becomes '
-                'of the proposal.',
+                [
+                  'As Claude has it, or corrected. It stays, whatever becomes '
+                      'of the proposal.',
+                  if (alsoMakesLabel(widget.alsoMakes) case final also?)
+                    '$also.',
+                ].join(' '),
               ),
               onTap: _create,
             ),
