@@ -6972,13 +6972,29 @@ class _EventsScreenState extends State<EventsScreen> {
     await _memory.loadGoals(repository, again: true);
   }
 
+  /// The new people the goal [a] names that nothing's settled yet, nor
+  /// will, once the changes waiting are saved.
+  List<ProposalAddition> _newPeopleOf(ProposalAddition a) {
+    final proposal = _proposal;
+    if (proposal == null || a.kind != AdditionKind.goal) return const [];
+    final settling = <String>{};
+    for (final w in widget.eventOutbox?.pending ?? const []) {
+      if (w.proposalId != proposal.id) continue;
+      settling
+        ..removeAll(w.edits.asPlanned)
+        ..addAll([for (final s in w.edits.additions) s.ref]);
+    }
+    return proposal.newPeopleOf(a, settling: settling);
+  }
+
   /// Asks what's to become of [added], and amends the proposal so: made
   /// now, one already there, dropped, or put back as Claude proposed it
   /// -- or leaves a note for Claude about it.
   ///
   /// With [activate], a new goal is made at once, active, due when the
   /// user picks. A person, location or action made now is made in its
-  /// quick sheet ([_make]).
+  /// quick sheet ([_make]). A goal made now is made with the new people
+  /// it names, as Claude has them: it can't be without them.
   Future<void> _settle(_Added added, {bool activate = false}) async {
     final a = added.addition;
     final existing = <({String id, String name, String? detail})>[
@@ -7010,17 +7026,23 @@ class _EventsScreenState extends State<EventsScreen> {
         ],
       },
     ];
+    final alsoMakes = [for (final p in _newPeopleOf(a)) p.name];
     final choice = activate
-        ? await activateGoal(context, a)
+        ? await activateGoal(context, a, alsoMakes: alsoMakes)
         : await showAdditionSheet(
             context,
             a,
             settled: added.settled,
             settledAs: _settledName(added.settled, a.kind),
             existing: existing,
+            alsoMakes: alsoMakes,
           );
     if (choice == null || !mounted) return;
     if (choice is MakeAddition) return _make(a);
+    // As it is now: one may have been settled while the user chose.
+    final people = choice is CreateAddition
+        ? _newPeopleOf(a)
+        : const <ProposalAddition>[];
     ProposalEdits settling(
       AdditionUse use, {
       String? id,
@@ -7029,6 +7051,17 @@ class _EventsScreenState extends State<EventsScreen> {
       String? deadline,
     }) => ProposalEdits(
       additions: [
+        for (final p in people)
+          (
+            ref: p.ref,
+            use: AdditionUse.create,
+            id: null,
+            name: null,
+            detail: null,
+            kind: p.kind,
+            deadline: null,
+            fields: null,
+          ),
         (
           ref: a.ref,
           use: use,
@@ -7050,9 +7083,13 @@ class _EventsScreenState extends State<EventsScreen> {
           detail: detail,
           deadline: deadline,
         ),
-        deadline == null
-            ? 'Made the $kind “$name”.'
-            : 'Made the $kind “$name”, active.',
+        [
+          'Made the $kind “$name”',
+          if (deadline != null) ', active',
+          if (people.isNotEmpty)
+            ', and ${[for (final p in people) p.name].join(', ')}',
+          '.',
+        ].join(),
       ),
       UseExisting(:final id) => (
         settling(AdditionUse.existing, id: id),
